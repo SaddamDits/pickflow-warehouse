@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Barlow_Semi_Condensed, IBM_Plex_Mono, Inter } from 'next/font/google';
+import { Barlow_Semi_Condensed, IBM_Plex_Mono, Inter, Nunito } from 'next/font/google';
 import StoreHydrator from '@/components/StoreHydrator';
 import Toast from '@/components/Toast';
 import Tooltip from '@/components/Tooltip';
@@ -7,6 +7,7 @@ import './globals.css';
 
 const barlow = Barlow_Semi_Condensed({ subsets: ['latin'], weight: ['500', '600', '700'], variable: '--font-barlow' });
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter' });
+const nunito = Nunito({ subsets: ['latin'], weight: ['600', '700', '800', '900'], variable: '--font-nunito' });
 const plex = IBM_Plex_Mono({ subsets: ['latin'], weight: ['500', '600'], variable: '--font-plex-mono' });
 
 export const metadata: Metadata = {
@@ -28,7 +29,7 @@ const themeScript = `try{var t=localStorage.getItem('pf-theme');if(t)document.do
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${barlow.variable} ${inter.variable} ${plex.variable}`} data-scroll-behavior="smooth" suppressHydrationWarning>
+    <html lang="en" className={`${barlow.variable} ${inter.variable} ${plex.variable} ${nunito.variable}`} data-scroll-behavior="smooth" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>

@@ -84,16 +84,36 @@ describe('roles and users', () => {
     expect(S().addUser({ name: 'Alex P.', email: 'alex@x.demo', role: 'Picker', pin: '1234', password: 'secret1' })).toBeNull();
     // Pickers use the picker app (PIN); the admin panel turns them away.
     expect(S().login('alex@x.demo', 'secret1').ok).toBe(false);
-    expect(S().pinLogin('Alex P.', '1234')).toBe(true);
+    const alex = S().users.find((u) => u.name === 'Alex P.')!;
+    expect(alex.badge).toBe('3002');
+    expect(S().badgeLogin(alex.badge, '1234').ok).toBe(true);
     expect(S().session?.name).not.toBe('Alex P.');
     expect(S().addUser({ name: 'Kim O.', email: 'kim@x.demo', role: 'Supervisor', pin: '4321', password: 'secret2' })).toBeNull();
     expect(S().login('kim@x.demo', 'secret2').ok).toBe(true);
-    expect(S().pinLogin('Kim O.', '4321')).toBe(false);
+    expect(S().badgeLogin(S().users.find((u) => u.name === 'Kim O.')!.badge, '4321').ok).toBe(false);
   });
   it('keeps admin user management locked on', () => {
     S().togglePermission('Admin', 'users.manage');
     expect(S().roles.Admin).toContain('users.manage');
     S().togglePermission('Supervisor', 'reports.export');
     expect(S().roles.Supervisor).toContain('reports.export');
+  });
+});
+
+describe('picker sign-in', () => {
+  it('signs in by employee ID and PIN, and remembers recent IDs', () => {
+    useStore.setState({ user: null, recent: [] });
+    expect(S().badgeLogin('9999', '1234')).toEqual({ ok: false, error: 'No employee with ID 9999.' });
+    expect(S().badgeLogin('2001', '1234').ok).toBe(false); // supervisor
+    expect(S().badgeLogin('1001', '1234').ok).toBe(true);
+    expect(S().user).toBe('Priya S.');
+    expect(S().recent[0]).toBe('1001');
+  });
+  it('locks the iPad after five wrong PINs', () => {
+    useStore.setState({ user: null, failed: 0, lockedUntil: 0 });
+    for (let i = 0; i < 4; i++) expect(S().badgeLogin('1002', '0000').ok).toBe(false);
+    const r = S().badgeLogin('1002', '0000');
+    expect(r.ok || r.error).toMatch(/locked for 60 seconds/);
+    expect(S().badgeLogin('1002', '1234').ok).toBe(false); // still locked
   });
 });

@@ -135,18 +135,18 @@ export const TEAM_BENCHMARK = 38;
 /** Demo accounts. Pickers sign in with a PIN; staff with email + password. All fictional. */
 export const DEMO_PASSWORD = 'Harvest@2026';
 export const DEMO_PIN = '1234';
-const u = (name: string, role: Role, email: string): AppUser => ({
-  id: email.split('@')[0], name, role, email, pin: DEMO_PIN, password: DEMO_PASSWORD, active: true,
+const u = (name: string, role: Role, email: string, badge: string): AppUser => ({
+  id: email.split('@')[0], name, role, email, badge, pin: DEMO_PIN, password: DEMO_PASSWORD, active: true,
 });
 export const SEED_USERS: AppUser[] = [
-  u('Priya S.', 'Picker', 'priya@harvestlane.com'),
-  u('Aaron K.', 'Picker', 'aaron@harvestlane.com'),
-  u('Mei L.', 'Picker', 'mei@harvestlane.com'),
-  u('Tomás R.', 'Picker', 'tomas@harvestlane.com'),
-  u('Jordan B.', 'Picker', 'jordan@harvestlane.com'),
-  u('Sam W.', 'Picker', 'sam@harvestlane.com'),
-  u('Dana M.', 'Supervisor', 'dana@harvestlane.com'),
-  u('Chris V.', 'Admin', 'chris@harvestlane.com'),
+  u('Priya S.', 'Picker', 'priya@harvestlane.com', '1001'),
+  u('Aaron K.', 'Picker', 'aaron@harvestlane.com', '1002'),
+  u('Mei L.', 'Picker', 'mei@harvestlane.com', '1003'),
+  u('Tomás R.', 'Picker', 'tomas@harvestlane.com', '1004'),
+  u('Jordan B.', 'Picker', 'jordan@harvestlane.com', '1005'),
+  u('Sam W.', 'Picker', 'sam@harvestlane.com', '1006'),
+  u('Dana M.', 'Supervisor', 'dana@harvestlane.com', '2001'),
+  u('Chris V.', 'Admin', 'chris@harvestlane.com', '3001'),
 ];
 export const COMPANY = 'Harvest Lane Foods';
 

@@ -1,131 +1,229 @@
 'use client';
 
-import { ArrowLeft, Delete, LayoutDashboard, Wifi, WifiOff } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Delete, IdCard, LayoutDashboard, Lock, ScanLine, Truck, Wifi, WifiOff } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Splash from '@/components/shell/Splash';
+import ThemeToggle from '@/components/shell/ThemeToggle';
+import { COMPANY, RUN_INFO, RUNS } from '@/lib/data';
 import { useHydrated, useNow } from '@/lib/hooks';
-import { RUN_INFO, RUNS, ZONES, ZONE_TEMPS } from '@/lib/data';
 import { initials } from '@/lib/logic';
-import type { RunCode, ZoneCode } from '@/lib/types';
 import { useStore } from '@/lib/store';
+import type { RunCode } from '@/lib/types';
 
-const RING = ['#51cf66', '#ff922b', '#f06595', '#4dabf7', '#fcc419', '#da77f2', '#3bc9db', '#ff6b6b'];
+const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
 
-/** Shared-iPad kiosk sign-in for pickers: big tiles, big PIN pad, no typing. */
+/**
+ * Picker sign-in for shared iPads: employee ID (typed or scanned from the badge), then a 4-digit PIN.
+ * Names aren't listed, so the screen works for any crew size and doesn't expose the staff list.
+ */
 export default function PickerLogin() {
   const hydrated = useHydrated();
   const router = useRouter();
   const user = useStore((s) => s.user);
   const users = useStore((s) => s.users);
-  const roles = useStore((s) => s.roles);
-  const tasks = useStore((s) => s.tasks);
-  const method = useStore((s) => s.method);
+  const recent = useStore((s) => s.recent);
   const deviceId = useStore((s) => s.deviceId);
   const offline = useStore((s) => s.offline);
-  const pinLogin = useStore((s) => s.pinLogin);
+  const lockedUntil = useStore((s) => s.lockedUntil);
+  const { findPicker, badgeLogin } = useStore.getState();
   const now = useNow(1000);
-  const [who, setWho] = useState<string | null>(null);
+  const [step, setStep] = useState<'id' | 'pin'>('id');
+  const [badge, setBadge] = useState('');
+  const [name, setName] = useState('');
   const [pin, setPin] = useState('');
-  const [shake, setShake] = useState(false);
+  const [error, setError] = useState('');
+  const locked = !!now && lockedUntil > now;
 
   useEffect(() => {
     if (hydrated && user) router.replace('/picker');
   }, [hydrated, user, router]);
 
-  if (!hydrated) return <Splash />;
-  const pickers = users.filter((u) => u.active && (roles[u.role] ?? []).includes('tasks.pick') && !(roles[u.role] ?? []).includes('dashboard.view'));
-  const open = (name: string) => tasks.filter((t) => t.assignee === name && t.method === method && t.status !== 'done').length;
+  const toPin = useCallback(
+    (id: string) => {
+      const r = findPicker(id);
+      if (!r.ok) return setError(r.error);
+      setBadge(id);
+      setName(r.name);
+      setPin('');
+      setError('');
+      setStep('pin');
+    },
+    [findPicker],
+  );
 
-  const key = (d: string) => {
-    if (!who || pin.length >= 4) return;
-    const next = pin + d;
-    setPin(next);
-    if (next.length === 4) {
-      setTimeout(() => {
-        if (pinLogin(who, next)) router.replace('/picker');
-        else {
-          setShake(true);
-          setPin('');
-          setTimeout(() => setShake(false), 450);
-        }
-      }, 120);
-    }
-  };
+  const pressPin = useCallback(
+    (d: string) => {
+      if (locked || pin.length >= 4) return;
+      const next = pin + d;
+      setPin(next);
+      if (next.length === 4) {
+        setTimeout(() => {
+          const r = badgeLogin(badge, next);
+          if (r.ok) router.replace('/picker');
+          else {
+            setError(r.error);
+            setPin('');
+          }
+        }, 120);
+      }
+    },
+    [pin, badge, badgeLogin, locked, router],
+  );
+
+  // Physical keyboards and USB/Bluetooth badge scanners type digits and press Enter.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+      if (step !== 'pin') return;
+      if (/^\d$/.test(e.key)) pressPin(e.key);
+      else if (e.key === 'Backspace') setPin((p) => p.slice(0, -1));
+      else if (e.key === 'Escape') setStep('id');
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [step, pressPin]);
+
+  if (!hydrated) return <Splash />;
+  const recentUsers = recent.map((b) => users.find((u) => u.badge === b)).filter((u) => u && u.active) as typeof users;
+  const press = (d: string) => (step === 'id' ? (setBadge((b) => (b + d).slice(0, 8)), setError('')) : pressPin(d));
+  const back = () => (step === 'id' ? setBadge((b) => b.slice(0, -1)) : setPin((p) => p.slice(0, -1)));
 
   return (
-    <div className="kiosk">
-      <header className="kiosk-top">
-        <Link href="/" className="kiosk-icon" aria-label="Back to PickFlow home"><ArrowLeft className="icon" /></Link>
-        <span className="brand">
+    <div className="pl">
+      <aside className="pl-side">
+        <div className="pl-brand">
+          <Link href="/" className="pl-back" aria-label="Back to PickFlow home"><ArrowLeft className="icon" /></Link>
           <span className="brand-mark" aria-hidden>P</span>
-          <span className="brand-name">PickFlow <span className="kiosk-tag">Picker</span></span>
-        </span>
-        <span className="spacer" />
-        <span className={`kiosk-pill ${offline ? 'off' : ''}`}>
-          {offline ? <WifiOff className="icon" /> : <Wifi className="icon" />} {deviceId}
-        </span>
-      </header>
-
-      <div className="kiosk-clock" aria-live="off">
-        <strong>{now ? new Date(now).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' }) : ' '}</strong>
-        <span>{now ? new Date(now).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' }) : ' '}</span>
-      </div>
-
-      {!who ? (
-        <section className="kiosk-body">
-          <h1>Who’s picking?</h1>
-          <p>Tap your name to start your shift.</p>
-          <div className="kiosk-tiles">
-            {pickers.map((u, i) => {
-              const n = open(u.name);
-              return (
-                <button key={u.id} type="button" className="kiosk-tile" onClick={() => { setWho(u.name); setPin(''); }} style={{ ['--ring' as string]: RING[i % RING.length] }}>
-                  <span className="kiosk-avatar">{initials(u.name)}</span>
-                  <strong>{u.name}</strong>
-                  <small>{n ? `${n} task${n === 1 ? '' : 's'} waiting` : 'No tasks yet'}</small>
-                </button>
-              );
-            })}
-          </div>
-          <div className="kiosk-info">
-            <div className="kiosk-card">
-              <h3>Trucks today</h3>
-              {(Object.keys(RUNS) as RunCode[]).map((r) => (
-                <div className="krow" key={r}><span>{RUNS[r]}</span><small>{RUN_INFO[r].dock} · departs <strong style={{ color: '#fff' }}>{RUN_INFO[r].departs}</strong></small></div>
-              ))}
+          <span>
+            <strong>PickFlow</strong>
+            <small>Picker app</small>
+          </span>
+        </div>
+        <div className="pl-intro">
+          <h1>Start your shift</h1>
+          <p>Sign in with your employee ID and PIN. Your tasks, progress and picks are recorded against you.</p>
+        </div>
+        <dl className="pl-facts">
+          <div><dt>Time</dt><dd className="num">{now ? new Date(now).toLocaleTimeString('en-AU', { hour: '2-digit', minute: '2-digit' }) : '—'}</dd></div>
+          <div><dt>Date</dt><dd>{now ? new Date(now).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }) : '—'}</dd></div>
+          <div><dt>Device</dt><dd>{deviceId}</dd></div>
+          <div><dt>Network</dt><dd className={offline ? 'warn' : 'ok'}>{offline ? <WifiOff className="icon" /> : <Wifi className="icon" />} {offline ? 'Offline' : 'Online'}</dd></div>
+        </dl>
+        <div className="pl-trucks">
+          <h2><Truck className="icon" /> Departures today</h2>
+          {(Object.keys(RUNS) as RunCode[]).map((r) => (
+            <div key={r}>
+              <span>{RUNS[r]}</span>
+              <span className="muted">{RUN_INFO[r].dock}</span>
+              <strong className="num">{RUN_INFO[r].departs}</strong>
             </div>
-            <div className="kiosk-card">
-              <h3>Zone temperatures</h3>
-              {(Object.keys(ZONES) as ZoneCode[]).slice(0, 4).map((z) => (
-                <div className="krow" key={z}><span>{ZONES[z].name}</span><span className="temp">{ZONE_TEMPS[z]}</span></div>
-              ))}
-            </div>
-          </div>
-        </section>
-      ) : (
-        <section className="kiosk-body">
-          <span className="kiosk-avatar big" style={{ ['--ring' as string]: RING[pickers.findIndex((u) => u.name === who) % RING.length] }}>{initials(who)}</span>
-          <h1>Hi {who.split(' ')[0]}</h1>
-          <p>Enter your 4-digit PIN</p>
-          <div className={`kiosk-dots ${shake ? 'shake' : ''}`} aria-label={`${pin.length} of 4 digits entered`}>
-            {[0, 1, 2, 3].map((i) => <span key={i} className={i < pin.length ? 'on' : ''} />)}
-          </div>
-          <div className="kiosk-pad">
-            {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((k) => (
-              <button key={k} type="button" onClick={() => key(k)}>{k}</button>
-            ))}
-            <button type="button" className="txt" onClick={() => { setWho(null); setPin(''); }}>Back</button>
-            <button type="button" onClick={() => key('0')}>0</button>
-            <button type="button" className="txt" onClick={() => setPin(pin.slice(0, -1))} aria-label="Delete last digit"><Delete className="icon" /></button>
-          </div>
-        </section>
-      )}
+          ))}
+        </div>
+        <div className="pl-foot">
+          <span>{COMPANY} · Main warehouse</span>
+          <Link href="/admin/login"><LayoutDashboard className="icon" /> Admin panel</Link>
+        </div>
+      </aside>
 
-      <footer className="kiosk-foot">
-        <Link href="/admin/login"><LayoutDashboard className="icon" style={{ width: 16, verticalAlign: -3 }} /> Supervisor or admin? Use the admin panel</Link>
-      </footer>
+      <main className="pl-main">
+        <div className="pl-top"><ThemeToggle /></div>
+        <div className="pl-card">
+          <ol className="pl-steps" aria-label="Sign-in steps">
+            <li className={step === 'id' ? 'on' : 'done'}><span>1</span> Employee ID</li>
+            <li className={step === 'pin' ? 'on' : ''}><span>2</span> PIN</li>
+          </ol>
+
+          {step === 'id' ? (
+            <form
+              className="pl-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                toPin(badge);
+              }}
+            >
+              <div>
+                <h2>Employee ID</h2>
+                <p className="muted">Type your ID or scan the barcode on your badge.</p>
+              </div>
+              <label className="pl-input">
+                <IdCard className="icon" />
+                <input
+                  autoFocus
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder="e.g. 1001"
+                  value={badge}
+                  onChange={(e) => {
+                    setBadge(e.target.value.replace(/\D/g, '').slice(0, 8));
+                    setError('');
+                  }}
+                  aria-label="Employee ID"
+                  aria-invalid={!!error}
+                />
+                <ScanLine className="icon pl-scan" aria-hidden />
+              </label>
+              {error && <div className="pl-error" role="alert">{error}</div>}
+              {recentUsers.length > 0 && (
+                <div className="pl-recent">
+                  <span className="muted small">Recent on this iPad</span>
+                  <div>
+                    {recentUsers.map((u) => (
+                      <button key={u.badge} type="button" onClick={() => toPin(u.badge)}>
+                        <span className="pl-av">{initials(u.name)}</span>
+                        <span><strong>{u.name}</strong><small>ID {u.badge}</small></span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <Keypad onKey={press} onBack={back} onClear={() => setBadge('')} />
+              <button type="submit" className="btn primary touch block" disabled={!badge}>
+                Continue <ArrowRight className="icon" />
+              </button>
+            </form>
+          ) : (
+            <div className="pl-form">
+              <div className="pl-who">
+                <span className="pl-av lg">{initials(name)}</span>
+                <span>
+                  <strong>{name}</strong>
+                  <small>ID {badge}</small>
+                </span>
+                <button type="button" className="btn sm ghost" onClick={() => { setStep('id'); setError(''); setPin(''); }}>Not you?</button>
+              </div>
+              <div>
+                <h2>Enter your PIN</h2>
+                <p className="muted">4 digits</p>
+              </div>
+              <div className={`pl-dots ${error ? 'err' : ''}`} aria-label={`${pin.length} of 4 digits entered`}>
+                {[0, 1, 2, 3].map((i) => <span key={i} className={i < pin.length ? 'on' : ''} />)}
+              </div>
+              {locked ? (
+                <div className="pl-error" role="alert"><Lock className="icon" style={{ width: 15, verticalAlign: -2 }} /> Locked after too many attempts. Try again in {Math.ceil((lockedUntil - (now ?? 0)) / 1000)} s.</div>
+              ) : (
+                error && <div className="pl-error" role="alert">{error}</div>
+              )}
+              <Keypad onKey={press} onBack={back} onClear={() => setPin('')} disabled={locked} />
+              <p className="small muted">Forgot your PIN? Ask your supervisor to reset it.</p>
+            </div>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function Keypad({ onKey, onBack, onClear, disabled }: { onKey: (d: string) => void; onBack: () => void; onClear: () => void; disabled?: boolean }) {
+  return (
+    <div className="pl-pad" role="group" aria-label="Keypad">
+      {KEYS.map((k) => (
+        <button key={k} type="button" onClick={() => onKey(k)} disabled={disabled}>{k}</button>
+      ))}
+      <button type="button" className="fn" onClick={onClear} disabled={disabled}>Clear</button>
+      <button type="button" onClick={() => onKey('0')} disabled={disabled}>0</button>
+      <button type="button" className="fn" onClick={onBack} disabled={disabled} aria-label="Delete last digit"><Delete className="icon" /></button>
     </div>
   );
 }

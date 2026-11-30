@@ -1,8 +1,7 @@
 'use client';
 
-import { CheckCircle2, Gauge, Lock, MapPin, Package, Snowflake, Truck } from 'lucide-react';
+import { CheckCircle2, Gauge, Lock, MapPin, Package, Truck } from 'lucide-react';
 import WarehouseMap from '@/components/picking/WarehouseMap';
-import Image from 'next/image';
 import { Chip, ProgressBar, StatusChip } from '@/components/ui';
 import { METHOD_LABEL, REPORT_BASE, RUN_INFO, RUNS } from '@/lib/data';
 import { useNow } from '@/lib/hooks';
@@ -71,13 +70,12 @@ export default function TaskListScreen() {
   const runs = Object.keys(RUNS) as RunCode[];
   return (
     <div className="screen">
-      <div className="picker-hero">
-        <Image src="/images/warehouse-aisle.jpg" alt="" fill sizes="900px" />
-        <p className="small">{now ? new Date(now).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' }) : '\u00a0'}</p>
-        <h2>{greet}, {user?.split(' ')[0]}</h2>
-        <p>
-          {mine.length} task{mine.length === 1 ? '' : 's'} · {cartons} CTN · picking {METHOD_LABEL[method].toLowerCase()}
-        </p>
+      <div className="pk-head">
+        <div>
+          <p className="small">{now ? new Date(now).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' }) : '\u00a0'}</p>
+          <h2>{greet}, {user?.split(' ')[0]}</h2>
+        </div>
+        <span className="chip">{mine.length} task{mine.length === 1 ? '' : 's'} · {cartons} CTN · {METHOD_LABEL[method]}</span>
       </div>
 
       <div className="pk-stats">
@@ -132,10 +130,6 @@ export default function TaskListScreen() {
           ) : (
             <div className="panel"><div className="panel-b empty">Nothing left to pick. Nice work.</div></div>
           )}
-          <div className="callout">
-            <strong><Snowflake className="icon" style={{ width: 16, verticalAlign: -3 }} /> Cold chain</strong>
-            <span className="small">Pick ambient first, chilled next and frozen last. Keep cold-room doors closed between picks. Picking carries on if Wi-Fi drops inside.</span>
-          </div>
           <p className="small muted">
             The picking method (<strong>{METHOD_LABEL[method]}</strong>) is chosen by management.
           </p>

@@ -15,7 +15,7 @@ npm run build
 |---|---|
 | `/` | Marketing site with two ways in: **Admin panel** and **Picker app** |
 | `/admin/login` | Admin panel sign-in (supervisors & admins, email + password, desktop-first) |
-| `/picker/login` | Picker sign-in (full-screen kiosk: tap your name, enter PIN, touch-first) |
+| `/picker/login` | Picker sign-in for shared iPads: employee ID (typed or scanned from the badge), then PIN; locks after 5 wrong PINs |
 
 The two sign-ins are independent: a picker can't sign in to the admin panel, staff can't use a picker PIN,
 and signing in or out of one doesn't affect the other.
@@ -24,7 +24,7 @@ and signing in or out of one doesn't affect the other.
 |---|---|
 | Chris V. (Admin) | `/admin/login` · `chris@harvestlane.com` / `Harvest@2026` |
 | Dana M. (Supervisor) | `/admin/login` · `dana@harvestlane.com` / `Harvest@2026` |
-| Pickers (Priya S. has tasks) | `/picker/login` · tap name · PIN `1234` |
+| Pickers (Priya S. has tasks) | `/picker/login` · employee ID `1001`–`1006` · PIN `1234` |
 
 ## Screens
 | Route | Purpose | Permission |

@@ -153,6 +153,7 @@ export interface AppUser {
   name: string;
   email: string;
   role: Role;
+  badge: string; // employee ID, printed as a barcode on the staff badge
   pin: string; // 4-digit PIN for the picker iPad
   password: string; // demo only; hashed server-side in production
   active: boolean;

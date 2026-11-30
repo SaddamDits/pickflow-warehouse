@@ -26,7 +26,7 @@ function UserTable() {
     <Panel title="Users" sub={`${users.filter((u) => u.active).length} active · ${users.length} total`} flush>
       <div className="table-wrap">
         <table className="tbl">
-          <thead><tr><th>User</th><th>Email</th><th>Role</th><th>Sign-in</th><th>Active</th></tr></thead>
+          <thead><tr><th>User</th><th>Employee ID</th><th>Email</th><th>Role</th><th>Sign-in</th><th>Active</th></tr></thead>
           <tbody>
             {users.map((u) => (
               <tr key={u.id} className={u.active ? '' : 'inactive'}>
@@ -37,13 +37,14 @@ function UserTable() {
                     {u.name === session?.name && <Chip tone="info">You</Chip>}
                   </span>
                 </td>
+                <td className="mono">{u.badge}</td>
                 <td className="small">{u.email}</td>
                 <td>
                   <select value={u.role} onChange={(e) => updateUser(u.id, { role: e.target.value })} aria-label={`Role for ${u.name}`}>
                     {Object.keys(roles).map((r) => <option key={r}>{r}</option>)}
                   </select>
                 </td>
-                <td className="small muted">{(roles[u.role] ?? []).includes('dashboard.view') ? 'Email + password' : 'PIN on iPad'}</td>
+                <td className="small muted">{(roles[u.role] ?? []).includes('dashboard.view') ? 'Email + password' : 'ID + PIN on iPad'}</td>
                 <td><Switch checked={u.active} onChange={() => toggleUserActive(u.id)} label={`${u.name} active`} /></td>
               </tr>
             ))}
@@ -58,7 +59,7 @@ function UserTable() {
             {Object.keys(roles).map((r) => <option key={r}>{r}</option>)}
           </select>
         </label>
-        <label>iPad PIN<input className="input" inputMode="numeric" maxLength={4} value={f.pin} onChange={(e) => setF({ ...f, pin: e.target.value.replace(/\D/g, '') })} placeholder="4 digits" required /></label>
+        <label>iPad PIN (ID is assigned automatically)<input className="input" inputMode="numeric" maxLength={4} value={f.pin} onChange={(e) => setF({ ...f, pin: e.target.value.replace(/\D/g, '') })} placeholder="4 digits" required /></label>
         <label>Password<input className="input" type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} placeholder="6+ characters" required /></label>
         <button type="submit" className="btn primary"><UserPlus className="icon" /> Create user</button>
         {err && <div className="error" role="alert" style={{ gridColumn: '1 / -1' }}>{err}</div>}

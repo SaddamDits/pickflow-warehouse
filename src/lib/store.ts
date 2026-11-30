@@ -118,8 +118,9 @@ interface Device {
   lastBatch: Cmd[];
   localTasks: Record<string, PickTask>;
   user: string | null; // picker signed in on this iPad
-  pinFor: string | null;
-  pin: string;
+  recent: string[]; // employee IDs recently signed in on this iPad
+  failed: number; // wrong PINs in a row on this iPad
+  lockedUntil: number; // sign-in locked after too many wrong PINs
   screen: Screen;
   tab: PickerTab;
   taskId: string | null;
@@ -138,13 +139,10 @@ interface Actions {
   resetDemo(): void;
   // auth
   login(email: string, password: string): { ok: true; session: Session } | { ok: false; error: string };
-  pinLogin(name: string, pin: string): boolean;
+  findPicker(badge: string): { ok: true; name: string } | { ok: false; error: string };
+  badgeLogin(badge: string, pin: string): { ok: true } | { ok: false; error: string };
   logout(): void;
   // picker device
-  pickTile(name: string): void;
-  pinKey(d: string): void;
-  pinBack(): void;
-  pinCancel(): void;
   pickerLogout(): void;
   setTab(t: PickerTab): void;
   goOffline(): void;
@@ -187,7 +185,7 @@ interface Actions {
   // admin
   setMethod(m: PickMethod): void;
   setBenchmark(zone: ZoneCode, n: number): void;
-  addUser(u: Omit<AppUser, 'id' | 'active'>): string | null;
+  addUser(u: Omit<AppUser, 'id' | 'active' | 'badge'>): string | null;
   updateUser(id: string, patch: Partial<AppUser>): void;
   toggleUserActive(id: string): void;
   togglePermission(role: Role, perm: Permission): void;
@@ -217,7 +215,7 @@ const uid = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36);
 
 const DEVICE_KEYS: (keyof Device)[] = [
-  'session', 'deviceId', 'offline', 'outbox', 'lastBatch', 'localTasks', 'user', 'pinFor', 'pin',
+  'session', 'deviceId', 'offline', 'outbox', 'lastBatch', 'localTasks', 'user', 'recent', 'failed', 'lockedUntil',
   'screen', 'tab', 'taskId', 'sheetOpen', 'scanErr', 'badScan', 'period', 'filter',
 ];
 
@@ -268,8 +266,9 @@ const initialDevice = (): Device => ({
   lastBatch: [],
   localTasks: {},
   user: null,
-  pinFor: null,
-  pin: '',
+  recent: [],
+  failed: 0,
+  lockedUntil: 0,
   screen: 'login',
   tab: 'pick',
   taskId: null,
@@ -603,45 +602,46 @@ export const useStore = create<PickState>()(
           });
           return { ok: true, session };
         },
-        pinLogin: (name, pin) => {
+        findPicker: (badge) => {
           const s = get();
-          const u = s.users.find((x) => x.name === name && x.active);
-          if (!u || u.pin !== pin || !(s.roles[u.role] ?? []).includes('tasks.pick')) {
-            set(toast('Wrong PIN. Try again.'));
-            return false;
+          const id = badge.replace(/\D/g, '');
+          const u = s.users.find((x) => x.badge === id);
+          if (!id) return { ok: false, error: 'Enter your employee ID or scan your badge.' };
+          if (!u) return { ok: false, error: `No employee with ID ${id}.` };
+          if (!u.active) return { ok: false, error: 'This account is deactivated. See your supervisor.' };
+          if (!(s.roles[u.role] ?? []).includes('tasks.pick')) return { ok: false, error: 'This ID can’t use the picker app. Use the admin panel.' };
+          return { ok: true, name: u.name };
+        },
+        badgeLogin: (badge, pin) => {
+          const s = get();
+          const now = Date.now();
+          if (s.lockedUntil > now) return { ok: false, error: `Too many attempts. Try again in ${Math.ceil((s.lockedUntil - now) / 1000)} s.` };
+          const found = get().findPicker(badge);
+          if (!found.ok) return found;
+          const u = s.users.find((x) => x.name === found.name)!;
+          if (u.pin !== pin) {
+            const failed = s.failed + 1;
+            if (failed >= 5) {
+              set({ failed: 0, lockedUntil: now + 60_000 });
+              return { ok: false, error: 'Too many wrong PINs. Sign-in is locked for 60 seconds.' };
+            }
+            set({ failed });
+            return { ok: false, error: `Incorrect PIN · ${5 - failed} attempt${5 - failed === 1 ? '' : 's'} left` };
           }
           set({
             user: u.name,
             screen: 'tasks',
-            pinFor: null,
-            pin: '',
-            events: [...s.events, { id: uid(), at: Date.now(), who: u.name, type: 'login', detail: { device: s.deviceId }, synced: true }],
-            ...toast(`Welcome back, ${u.name.split(' ')[0]}`),
+            failed: 0,
+            lockedUntil: 0,
+            recent: [u.badge, ...s.recent.filter((b) => b !== u.badge)].slice(0, 3),
+            events: [...s.events, { id: uid(), at: now, who: u.name, type: 'login', detail: { device: s.deviceId }, synced: !s.offline }],
+            ...toast(`Signed in · ${u.name}`),
           });
-          return true;
+          return { ok: true };
         },
         logout: () => set({ session: null }),
 
         /* ----- picker device ----- */
-        pickTile: (name) => set({ pinFor: name, pin: '' }),
-        pinKey: (d) => {
-          const s = get();
-          if (!s.pinFor || s.pin.length >= 4) return;
-          const pin = s.pin + d;
-          if (pin.length < 4) return set({ pin });
-          const u = s.users.find((x) => x.name === s.pinFor && x.active);
-          if (!u || u.pin !== pin) return set({ pin: '', ...toast('Wrong PIN. Try again.') });
-          set({
-            user: u.name,
-            pinFor: null,
-            pin: '',
-            screen: 'tasks',
-            events: [...s.events, { id: uid(), at: Date.now(), who: u.name, type: 'login', detail: { device: s.deviceId }, synced: !s.offline }],
-            ...toast(`Welcome back, ${u.name.split(' ')[0]}`),
-          });
-        },
-        pinBack: () => set((s) => ({ pin: s.pin.slice(0, -1) })),
-        pinCancel: () => set({ pinFor: null, pin: '' }),
         pickerLogout: () => {
           const s = get();
           const t = curTask(s);
@@ -904,8 +904,9 @@ export const useStore = create<PickState>()(
           if (!/^\d{4}$/.test(u.pin)) return 'PIN must be 4 digits.';
           if (u.password.length < 6) return 'Password must be at least 6 characters.';
           if (!s.roles[u.role]) return 'Choose a role.';
+          const badge = String(Math.max(1000, ...s.users.map((x) => Number(x.badge) || 0)) + 1);
           set({
-            users: [...s.users, { ...u, name, email, id: email.split('@')[0] + '-' + uid().slice(0, 4), active: true }],
+            users: [...s.users, { ...u, name, email, badge, id: email.split('@')[0] + '-' + uid().slice(0, 4), active: true }],
             ...evStaff(s, 'setting', `User ${name} created as ${u.role}`),
             ...toast(`${name} created as ${u.role}`),
           });
@@ -1139,7 +1140,7 @@ export const useStore = create<PickState>()(
     },
     {
       name: STORE_KEY,
-      version: 4, // bump when the saved shape changes; older saved data is discarded
+      version: 5, // bump when the saved shape changes; older saved data is discarded
       migrate: () => ({ ...initialShared(), ...initialDevice() }) as unknown as PickState,
       storage: createJSONStorage(() => splitStorage),
       skipHydration: true,
